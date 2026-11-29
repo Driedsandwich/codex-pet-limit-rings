@@ -126,9 +126,10 @@ def load_weather_json(path: Path) -> WeatherState:
     if not isinstance(data, dict):
         raise ValueError("Weather JSON must be an object")
     fields = set(WeatherState.__dataclass_fields__)
-    if set(data) != fields:
+    optional = {"latitude", "longitude"}
+    if not (fields - optional) <= set(data) <= fields:
         unknown = sorted(set(data) - fields)
-        missing = sorted(fields - set(data))
+        missing = sorted(fields - optional - set(data))
         raise ValueError(f"Weather JSON fields differ from WeatherState: unknown={unknown} missing={missing}")
     for name in ("source", "label"):
         if not isinstance(data[name], str):
@@ -142,7 +143,7 @@ def load_weather_json(path: Path) -> WeatherState:
         values[name] = bounded(name, json_number(name, data[name]))
     coordinates: dict[str, float | None] = {}
     for name in ("latitude", "longitude"):
-        value = data[name]
+        value = data.get(name)
         if value is None:
             coordinates[name] = None
         else:

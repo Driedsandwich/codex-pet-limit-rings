@@ -287,6 +287,16 @@ class WeatherBoundsTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         load_weather_json(write_weather(temporary, payload))
 
+    def test_saved_weather_without_coordinates_still_loads(self) -> None:
+        # Coordinates are optional in WeatherState, so files that omit them stay valid.
+        for omitted in (("latitude",), ("longitude",), ("latitude", "longitude")):
+            payload = {key: value for key, value in saved_weather().items() if key not in omitted}
+            with self.subTest(omitted=omitted):
+                with tempfile.TemporaryDirectory() as temporary:
+                    state = load_weather_json(write_weather(temporary, payload))
+                for key in omitted:
+                    self.assertIsNone(getattr(state, key))
+
     def test_saved_weather_keeps_ordinary_values(self) -> None:
         # Positive control: valid saved weather round-trips unchanged.
         payload = saved_weather(condition="snow", temperature_c=-4.5, precipitation_mm=2.5, intensity=0.75)
