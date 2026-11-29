@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
 
 COLS = 8
 ROWS = 9
@@ -56,9 +56,14 @@ def validate_atlas(image: Image.Image) -> None:
 
 
 def load_atlas(path: Path) -> Image.Image:
-    image = Image.open(path).convert("RGBA")
-    validate_atlas(image)
-    return image
+    try:
+        with Image.open(path) as image:
+            validate_atlas(image)  # size first: do not decode pixels of a wrong-sized file
+            return image.convert("RGBA")
+    except AtlasError:
+        raise
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, SyntaxError, EOFError, ValueError) as exc:
+        raise AtlasError(f"Could not read atlas {path}: {exc}") from exc
 
 
 def split_cells(image: Image.Image) -> dict[CellRef, Image.Image]:

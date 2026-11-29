@@ -10,6 +10,8 @@ from .atlas import CELL_HEIGHT, CELL_WIDTH, CellRef, compose_cells, split_cells
 from .weather import WeatherState, clamp01
 
 
+MAX_PARTICLES = 1000
+
 CONDITION_TINTS = {
     "clear": (255, 224, 148),
     "cloud": (164, 174, 184),
@@ -134,7 +136,7 @@ def apply_atmosphere(
     slant = int((wind_dx if abs(wind_dx) > 0.2 else 0.55) * (7 + weather.wind_speed_kmh / 8))
 
     if condition in {"rain", "storm"}:
-        count = int(18 + 70 * intensity + weather.precipitation_mm * 12)
+        count = min(MAX_PARTICLES, int(18 + 70 * intensity + weather.precipitation_mm * 12))
         color = (155, 215, 255, int(75 + 105 * intensity))
         for _ in range(count):
             x = rng.randint(-25, CELL_WIDTH + 20)
@@ -142,7 +144,7 @@ def apply_atmosphere(
             length = rng.randint(8, 22)
             draw.line((x, y, x + slant, y + length), fill=color, width=1)
     elif condition == "snow":
-        count = int(18 + 65 * intensity)
+        count = min(MAX_PARTICLES, int(18 + 65 * intensity))
         for _ in range(count):
             x = rng.randint(0, CELL_WIDTH - 1)
             y = rng.randint(0, CELL_HEIGHT - 1)
@@ -157,7 +159,7 @@ def apply_atmosphere(
     elif condition == "storm":
         pass
     elif condition == "wind":
-        count = int(8 + 40 * intensity)
+        count = min(MAX_PARTICLES, int(8 + 40 * intensity))
         for _ in range(count):
             x = rng.randint(-10, CELL_WIDTH + 10)
             y = rng.randint(0, CELL_HEIGHT)

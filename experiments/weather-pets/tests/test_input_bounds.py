@@ -320,6 +320,13 @@ class HttpBodyLimitTests(unittest.TestCase):
                 read_json_url("https://example.invalid/forecast")
         self.assertLess(response.position, total)
 
+    def test_oversized_response_with_valid_json_prefix_is_rejected(self) -> None:
+        # The first megabyte alone is valid JSON, so only the size check can reject it.
+        response = _Response(b"{}" + b" " * (2 * 1024 * 1024))
+        with mock.patch("urllib.request.urlopen", return_value=response):
+            with self.assertRaises(ValueError):
+                read_json_url("https://example.invalid/forecast")
+
     def test_small_response_is_parsed(self) -> None:
         # Positive control.
         response = _Response(json.dumps({"current": {"temperature_2m": 3}}).encode())

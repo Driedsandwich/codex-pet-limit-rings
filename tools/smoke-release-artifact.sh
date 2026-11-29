@@ -4,7 +4,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$ROOT/tools/release-safety.sh"
 
-VERSION="${1:-0.5.1}"
+if [[ $# -lt 1 || -z "${1:-}" ]]; then
+  echo "usage: $(basename "$0") <version> [run|--inspect-only]  (EXPECTED_SHA256 is required)" >&2
+  exit 2
+fi
+VERSION="$1"
 MODE="${2:-run}"
 REPOSITORY="${RELEASE_REPOSITORY:-Driedsandwich/codex-pet-limit-rings}"
 ALLOW_LEGACY_LOCAL_PATHS="${ALLOW_LEGACY_LOCAL_PATHS:-0}"
@@ -16,7 +20,11 @@ if [[ "$MODE" != "run" && "$MODE" != "--inspect-only" ]]; then
   exit 2
 fi
 
-if [[ -n "${EXPECTED_SHA256:-}" && ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+if [[ -z "${EXPECTED_SHA256:-}" ]]; then
+  echo "artifact smoke test failed: EXPECTED_SHA256 is required (a pinned lowercase SHA-256 digest of the release archive)" >&2
+  exit 2
+fi
+if [[ ! "$EXPECTED_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
   echo "artifact smoke test failed: EXPECTED_SHA256 must be a lowercase SHA-256 digest" >&2
   exit 2
 fi

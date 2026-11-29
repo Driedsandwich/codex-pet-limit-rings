@@ -1,5 +1,7 @@
 # Release Checklist
 
+Commands in the evidence sections record how each release was checked at the time. `tools/smoke-release-artifact.sh` now requires an explicit version and `EXPECTED_SHA256`; older entries that omit the digest are historical and no longer run as written.
+
 ## Published v1.0.18 Evidence
 
 - Compatibility [PR #58](https://github.com/Driedsandwich/codex-pet-limit-rings/pull/58) merged at `234229a1ec8ef9e582abc99cc5b524cd6d790dc4` (tree `bbcda93a14d929f437c40fdb4c8c0355609c98c6`); tested head `659fd891bdc859b210bc97583de915ed2e3b5080`.
