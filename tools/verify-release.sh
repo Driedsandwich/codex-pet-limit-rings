@@ -42,6 +42,7 @@ plutil -lint "$PLIST" >/dev/null
 plutil -lint "$ROOT/resources/en.lproj/Localizable.strings" >/dev/null
 plutil -lint "$ROOT/resources/ja.lproj/Localizable.strings" >/dev/null
 "$ROOT/tools/test-release-safety.sh"
+python3 -B -m unittest discover -s "$ROOT/tests"
 verify_localization_contract \
   "$ROOT/resources/en.lproj/Localizable.strings" \
   "$ROOT/resources/ja.lproj/Localizable.strings" \
@@ -78,6 +79,23 @@ EXPECTED_MIN_OS="$DEPLOYMENT_TARGET" \
 
 run_release_fixture "$APP_BIN" "$VERIFY_ROOT/preview-home" --preview "$PREVIEW" --size 164
 test -s "$PREVIEW"
+
+DIAGNOSTICS="$VERIFY_ROOT/diagnostics.json"
+run_release_fixture "$APP_BIN" "$VERIFY_ROOT/diagnostics-home" --diagnose > "$DIAGNOSTICS"
+if ! python3 - "$DIAGNOSTICS" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    diagnostics = json.load(handle)
+# The fixture reports reset credits; diagnostics may say they exist, never how many.
+if diagnostics.get("resetCreditsAvailable") is not True:
+    sys.exit(1)
+PY
+then
+  echo "release verification failed: diagnostics must report reset-credit availability as a boolean" >&2
+  exit 1
+fi
 
 minimum_os="$(vtool -show-build "$APP_BIN" | awk '$1 == "minos" { print $2; exit }')"
 if [[ "$minimum_os" != "$DEPLOYMENT_TARGET" ]]; then

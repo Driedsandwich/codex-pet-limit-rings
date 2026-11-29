@@ -28,7 +28,12 @@ def main():
                 "primary": {"usedPercent": 22, "windowDurationMins": 300, "resetsAt": now + 3600},
                 "secondary": {"usedPercent": 44, "windowDurationMins": 10080, "resetsAt": now + 604800},
             }
-            result = {"rateLimits": bucket, "rateLimitsByLimitId": {"codex": bucket}}
+            result = {
+                "rateLimits": bucket,
+                "rateLimitsByLimitId": {"codex": bucket},
+                # A fixed count lets release checks confirm diagnostics never echo it.
+                "rateLimitResetCredits": {"availableCount": 7},
+            }
         elif method == "account/usage/read":
             result = {"dailyUsageBuckets": [], "summary": {}}
         else:
