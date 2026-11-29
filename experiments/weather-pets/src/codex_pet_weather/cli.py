@@ -3,11 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import unicodedata
 from pathlib import Path
 
 from PIL import Image
 
-from .atlas import ATLAS_HEIGHT, ATLAS_WIDTH, AtlasError, load_atlas, save_atlas, validate_atlas
+from .atlas import ATLAS_HEIGHT, ATLAS_WIDTH, AtlasError, load_atlas, save_atlas
 from .demo import make_demo_atlas
 from .effects import weatherize_atlas
 from .preview import make_contact_sheet
@@ -20,7 +21,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         return args.func(args)
     except (AtlasError, OSError, ValueError) as exc:
-        parser.exit(1, f"codex-pet-weather: error: {exc}\n")
+        parser.exit(1, f"codex-pet-weather: error: {strip_control_characters(str(exc))}\n")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -93,12 +94,14 @@ def cmd_render(args: argparse.Namespace) -> int:
     save_atlas(out, args.output)
     if args.state_output:
         write_json(args.state_output, weather.to_json())
-    print(f"Rendered {args.output} using {weather.condition} weather for {weather.label}")
+    print(f"Rendered {args.output} using {weather.condition} weather for {strip_control_characters(weather.label)}")
     return 0
 
 
 def cmd_install(args: argparse.Namespace) -> int:
     pet_name = slugify(args.pet_name)
+    display_name = strip_control_characters(args.display_name)
+    description = strip_control_characters(args.description)
     pet_dir = args.codex_home / "pets" / pet_name
     base = load_source(args.source)
     weather = resolve_weather(args)
@@ -108,20 +111,19 @@ def cmd_install(args: argparse.Namespace) -> int:
         pet_dir / "pet.json",
         {
             "id": pet_name,
-            "displayName": args.display_name,
-            "description": args.description,
+            "displayName": display_name,
+            "description": description,
             "spritesheetPath": "spritesheet.webp",
         },
     )
     write_json(pet_dir / "weather-state.json", weather.to_json())
-    print(f"Installed {args.display_name} at {pet_dir}")
+    print(f"Installed {display_name} at {pet_dir}")
     print("Open Codex Settings > Appearance > Pets, refresh custom pets, then select it.")
     return 0
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    image = Image.open(args.atlas).convert("RGBA")
-    validate_atlas(image)
+    load_atlas(args.atlas)
     print(f"OK: {args.atlas} is {ATLAS_WIDTH}x{ATLAS_HEIGHT}")
     return 0
 
@@ -168,6 +170,10 @@ def resolve_weather(args: argparse.Namespace) -> WeatherState:
             intensity=args.intensity,
         )
     return fetch_weather(args.place, args.lat, args.lon)
+
+
+def strip_control_characters(text: str) -> str:
+    return "".join(char for char in text if unicodedata.category(char) != "Cc")
 
 
 def write_json(path: Path, data: dict) -> None:

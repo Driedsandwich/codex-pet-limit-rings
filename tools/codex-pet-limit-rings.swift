@@ -6039,7 +6039,7 @@ private struct CompatibilityDiagnostics: Encodable {
     var additionalLimitCount: Int
     var creditsAvailable: Bool
     var individualLimitAvailable: Bool
-    var resetCreditsAvailable: Int64?
+    var resetCreditsAvailable: Bool
     var dailyUsageAvailable: Bool
     var dailyUsageBucketCount: Int
     var usageSummaryAvailable: Bool
@@ -6099,7 +6099,7 @@ func runDiagnostics(config: LimitRingsConfig) -> Bool {
         additionalLimitCount: probe.state?.additional.count ?? 0,
         creditsAvailable: probe.state?.credits?.hasCredits ?? false,
         individualLimitAvailable: probe.state?.individualLimit != nil,
-        resetCreditsAvailable: probe.state?.resetCreditsAvailable,
+        resetCreditsAvailable: (probe.state?.resetCreditsAvailable ?? 0) > 0,
         dailyUsageAvailable: usageProbe.snapshot != nil,
         dailyUsageBucketCount: usageProbe.snapshot?.buckets.count ?? 0,
         usageSummaryAvailable: usageProbe.snapshot?.summary != nil,
