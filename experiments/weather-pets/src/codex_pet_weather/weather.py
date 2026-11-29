@@ -64,6 +64,14 @@ def api_number(current: dict[str, Any], key: str, default: float) -> float:
         raise ValueError(f"Weather API returned an invalid {key}") from exc
 
 
+def parse_json(text: str) -> Any:
+    """Parse JSON; input nested too deeply to decode raises ValueError like other bad JSON."""
+    try:
+        return json.loads(text)
+    except RecursionError as exc:
+        raise ValueError("JSON is nested too deeply") from exc
+
+
 def strip_control_characters(text: str) -> str:
     return "".join(char for char in text if unicodedata.category(char) != "Cc")
 
@@ -114,7 +122,7 @@ WMO_CONDITIONS = {
 
 
 def load_weather_json(path: Path) -> WeatherState:
-    data = json.loads(path.read_text())
+    data = parse_json(path.read_text())
     if not isinstance(data, dict):
         raise ValueError("Weather JSON must be an object")
     fields = set(WeatherState.__dataclass_fields__)
@@ -290,7 +298,7 @@ def read_json_url(url: str) -> dict[str, Any]:
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError(f"Response is larger than {MAX_RESPONSE_BYTES} bytes")
-    return json.loads(body.decode("utf-8"))
+    return parse_json(body.decode("utf-8"))
 
 
 def normalize_condition(condition: str) -> str:
