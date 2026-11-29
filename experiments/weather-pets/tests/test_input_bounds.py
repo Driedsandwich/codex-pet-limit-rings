@@ -435,6 +435,12 @@ class SavedLabelAndResponseShapeTests(unittest.TestCase):
         self.assertEqual(control_characters(state.label), [])
         self.assertIn("Tail", state.label)
 
+    def test_place_label_given_with_coordinates_has_no_control_characters(self) -> None:
+        with mock.patch.object(weather_module, "read_json_url", return_value={"current": dict(self.ORDINARY_CURRENT)}):
+            state = fetch_weather(HOSTILE_INPUT, 1.0, 2.0)
+        self.assertEqual(control_characters(state.label), [])
+        self.assertIn("Evil", state.label)
+
     def test_geocoded_ordinary_label_is_unchanged(self) -> None:
         # Positive control.
         with self.geocode_then_forecast("東京 Tokyo"):
