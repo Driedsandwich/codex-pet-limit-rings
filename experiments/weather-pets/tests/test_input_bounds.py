@@ -327,6 +327,19 @@ class HttpBodyLimitTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 read_json_url("https://example.invalid/forecast")
 
+    def test_deeply_nested_response_raises_value_error(self) -> None:
+        response = _Response(b"[" * 200_000)
+        with mock.patch("urllib.request.urlopen", return_value=response):
+            with self.assertRaises(ValueError):
+                read_json_url("https://example.invalid/forecast")
+
+    def test_deeply_nested_saved_weather_raises_value_error(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            path = Path(temporary) / "weather.json"
+            path.write_text("[" * 200_000)
+            with self.assertRaises(ValueError):
+                load_weather_json(path)
+
     def test_small_response_is_parsed(self) -> None:
         # Positive control.
         response = _Response(json.dumps({"current": {"temperature_2m": 3}}).encode())
