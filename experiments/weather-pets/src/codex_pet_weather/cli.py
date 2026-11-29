@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import unicodedata
 from pathlib import Path
 
 from PIL import Image
@@ -12,7 +11,7 @@ from .atlas import ATLAS_HEIGHT, ATLAS_WIDTH, AtlasError, load_atlas, save_atlas
 from .demo import make_demo_atlas
 from .effects import weatherize_atlas
 from .preview import make_contact_sheet
-from .weather import WeatherState, fetch_weather, load_weather_json, manual_weather
+from .weather import WeatherState, fetch_weather, load_weather_json, manual_weather, strip_control_characters
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -170,10 +169,6 @@ def resolve_weather(args: argparse.Namespace) -> WeatherState:
             intensity=args.intensity,
         )
     return fetch_weather(args.place, args.lat, args.lon)
-
-
-def strip_control_characters(text: str) -> str:
-    return "".join(char for char in text if unicodedata.category(char) != "Cc")
 
 
 def write_json(path: Path, data: dict) -> None:

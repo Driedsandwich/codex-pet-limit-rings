@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import math
+import unicodedata
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -61,6 +62,23 @@ def api_number(current: dict[str, Any], key: str, default: float) -> float:
         return float(current.get(key, default))
     except (TypeError, ValueError, OverflowError) as exc:
         raise ValueError(f"Weather API returned an invalid {key}") from exc
+
+
+def strip_control_characters(text: str) -> str:
+    return "".join(char for char in text if unicodedata.category(char) != "Cc")
+
+
+def finite_number(name: str, value: Any) -> float:
+    """Return value as a float; booleans, non-numbers and non-finite numbers raise ValueError."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        raise ValueError(f"Weather API returned an invalid {name}")
+    try:
+        number = float(value)
+    except OverflowError as exc:
+        raise ValueError(f"Weather API returned an invalid {name}") from exc
+    if not math.isfinite(number):
+        raise ValueError(f"Weather API returned an invalid {name}")
+    return number
 
 
 WMO_CONDITIONS = {
@@ -126,7 +144,7 @@ def load_weather_json(path: Path) -> WeatherState:
             coordinates[name] = value
     return WeatherState(
         source=data["source"],
-        label=data["label"],
+        label=strip_control_characters(data["label"]),
         condition=normalize_condition(data["condition"]),
         is_day=data["is_day"],
         **values,
@@ -184,7 +202,7 @@ def fetch_weather(place: str | None, latitude: float | None, longitude: float | 
             raise ValueError("Provide --place or both --lat and --lon")
         latitude, longitude, label = geocode_place(place)
     else:
-        label = place or f"{latitude:.3f},{longitude:.3f}"
+        label = strip_control_characters(place or f"{latitude:.3f},{longitude:.3f}")
     if not (math.isfinite(latitude) and math.isfinite(longitude)):
         raise ValueError("Latitude and longitude must be finite")
     params = urllib.parse.urlencode(
@@ -209,8 +227,12 @@ def fetch_weather(place: str | None, latitude: float | None, longitude: float | 
     )
     url = f"https://api.open-meteo.com/v1/forecast?{params}"
     data = read_json_url(url)
-    current = data["current"]
-    code = int(api_number(current, "weather_code", 0))
+    if not isinstance(data, dict):
+        raise ValueError("Weather API response must be an object")
+    current = data.get("current")
+    if not isinstance(current, dict):
+        raise ValueError("Weather API response is missing a current object")
+    code = int(finite_number("weather_code", current.get("weather_code", 0)))
     condition = normalize_condition(WMO_CONDITIONS.get(code, "cloud"))
     temp = bounded("temperature_c", api_number(current, "temperature_2m", 12))
     precip = bounded("precipitation_mm", api_number(current, "precipitation", 0))
@@ -245,13 +267,21 @@ def geocode_place(place: str) -> tuple[float, float, str]:
     params = urllib.parse.urlencode({"name": place, "count": 1, "language": "en", "format": "json"})
     url = f"https://geocoding-api.open-meteo.com/v1/search?{params}"
     data = read_json_url(url)
-    results = data.get("results") or []
+    if not isinstance(data, dict):
+        raise ValueError("Geocoding API response must be an object")
+    results = data.get("results")
+    if results is None:
+        results = []
+    if not isinstance(results, list):
+        raise ValueError("Geocoding API results must be a list")
     if not results:
         raise ValueError(f"Could not geocode place: {place}")
     hit = results[0]
+    if not isinstance(hit, dict):
+        raise ValueError("Geocoding API result must be an object")
     parts = [hit.get("name"), hit.get("admin1"), hit.get("country")]
-    label = ", ".join(str(part) for part in parts if part)
-    return float(hit["latitude"]), float(hit["longitude"]), label
+    label = strip_control_characters(", ".join(str(part) for part in parts if part))
+    return finite_number("latitude", hit.get("latitude")), finite_number("longitude", hit.get("longitude")), label
 
 
 def read_json_url(url: str) -> dict[str, Any]:

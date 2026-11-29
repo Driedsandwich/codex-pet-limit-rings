@@ -9,7 +9,7 @@ Notable changes to `codex-pet-limit-rings` are recorded here.
 - Pin the CI checkout action to a full commit SHA.
 - Require an explicit version and a pinned `EXPECTED_SHA256` before the published-artifact smoke test downloads anything.
 - `--diagnose` reports whether reset credits are available instead of how many.
-- weather-pets experiment: remove control characters from names and labels it prints or saves, bound saved and fetched weather values, cap HTTP response size, and check atlas dimensions before decoding pixels.
+- weather-pets experiment: remove control characters from names and labels it prints or saves, bound saved and fetched weather values, cap HTTP response size, reject malformed weather API responses with a clear error, and check atlas dimensions before decoding pixels.
 
 ## 1.0.18 - 2026-10-10
 
