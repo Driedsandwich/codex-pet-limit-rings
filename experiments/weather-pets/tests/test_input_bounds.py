@@ -387,5 +387,97 @@ class AtlasDecodeTests(unittest.TestCase):
         self.assertEqual(image.mode, "RGBA")
 
 
+class SavedLabelAndResponseShapeTests(unittest.TestCase):
+    ORDINARY_CURRENT = {
+        "temperature_2m": 10,
+        "relative_humidity_2m": 60,
+        "precipitation": 0,
+        "weather_code": 3,
+        "cloud_cover": 80,
+        "surface_pressure": 1010,
+        "wind_speed_10m": 5,
+        "wind_direction_10m": 200,
+        "is_day": 1,
+    }
+
+    def geocode_then_forecast(self, name: str):
+        responses = iter(
+            [
+                {"results": [{"name": name, "admin1": None, "country": None, "latitude": 1.0, "longitude": 2.0}]},
+                {"current": dict(self.ORDINARY_CURRENT)},
+            ]
+        )
+        return mock.patch.object(weather_module, "read_json_url", side_effect=lambda url: next(responses))
+
+    def test_geocoded_label_is_saved_without_control_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            with self.geocode_then_forecast(HOSTILE_INPUT), contextlib.redirect_stdout(io.StringIO()):
+                status = main(["install", "--codex-home", temporary, "--pet-name", "geo", "--place", "somewhere"])
+            self.assertEqual(status, 0)
+            state = json.loads((Path(temporary) / "pets" / "geo" / "weather-state.json").read_text())
+        self.assertEqual(control_characters(state["label"]), [])
+        self.assertIn("Evil", state["label"])
+
+    def test_render_state_output_label_has_no_control_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            state_path = Path(temporary) / "state.json"
+            with self.geocode_then_forecast(HOSTILE_INPUT), contextlib.redirect_stdout(io.StringIO()):
+                status = main(
+                    ["render", "--place", "somewhere", "--output", str(Path(temporary) / "out.png"), "--state-output", str(state_path)]
+                )
+            self.assertEqual(status, 0)
+            state = json.loads(state_path.read_text())
+        self.assertEqual(control_characters(state["label"]), [])
+
+    def test_loaded_saved_label_has_no_control_characters(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary:
+            state = load_weather_json(write_weather(temporary, saved_weather(label=HOSTILE_INPUT)))
+        self.assertEqual(control_characters(state.label), [])
+        self.assertIn("Tail", state.label)
+
+    def test_geocoded_ordinary_label_is_unchanged(self) -> None:
+        # Positive control.
+        with self.geocode_then_forecast("東京 Tokyo"):
+            state = fetch_weather("somewhere", None, None)
+        self.assertEqual(state.label, "東京 Tokyo")
+
+    def test_malformed_forecast_responses_raise_value_error(self) -> None:
+        for response in (
+            {},
+            {"current": []},
+            {"current": "cloudy"},
+            {"current": {**self.ORDINARY_CURRENT, "weather_code": float("inf")}},
+            {"current": {**self.ORDINARY_CURRENT, "weather_code": float("nan")}},
+            {"current": {**self.ORDINARY_CURRENT, "weather_code": "three"}},
+            [],
+        ):
+            with self.subTest(response=response):
+                with mock.patch.object(weather_module, "read_json_url", return_value=response):
+                    with self.assertRaises(ValueError):
+                        fetch_weather(None, 1.0, 2.0)
+
+    def test_malformed_geocode_responses_raise_value_error(self) -> None:
+        for response in (
+            {"results": [{"name": "x", "latitude": None, "longitude": 2.0}]},
+            {"results": [{"name": "x", "latitude": "north", "longitude": 2.0}]},
+            {"results": [{"name": "x"}]},
+            {"results": ["x"]},
+            {"results": "x"},
+            [],
+        ):
+            with self.subTest(response=response):
+                with mock.patch.object(weather_module, "read_json_url", return_value=response):
+                    with self.assertRaises(ValueError):
+                        fetch_weather("somewhere", None, None)
+
+    def test_malformed_response_exits_cleanly_from_the_cli(self) -> None:
+        stderr = io.StringIO()
+        with mock.patch.object(weather_module, "read_json_url", return_value={"current": []}):
+            with contextlib.redirect_stderr(stderr), self.assertRaises(SystemExit) as raised:
+                main(["render", "--lat", "1", "--lon", "2", "--output", "unused.png"])
+        self.assertEqual(raised.exception.code, 1)
+        self.assertIn("codex-pet-weather: error:", stderr.getvalue())
+
+
 if __name__ == "__main__":
     unittest.main()
