@@ -546,8 +546,10 @@ class RedirectTests(unittest.TestCase):
         for status in (301, 302, 303, 307, 308):
             with self.subTest(status=status):
                 url, seen = self.serve(status)
-                with self.assertRaises(urllib.error.HTTPError):
+                with self.assertRaises(urllib.error.HTTPError) as raised:
                     read_json_url(url)
+                self.assertEqual(raised.exception.code, status)
+                self.assertTrue(raised.exception.fp.closed)
                 self.assertEqual(seen, ["/start"])
 
     def test_direct_answer_is_read(self) -> None:
