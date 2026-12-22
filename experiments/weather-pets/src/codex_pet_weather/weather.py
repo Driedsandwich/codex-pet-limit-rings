@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import math
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import asdict, dataclass
@@ -306,7 +307,11 @@ class RefuseRedirects(urllib.request.HTTPRedirectHandler):
 
 
 def open_url(request: urllib.request.Request, timeout: float):
-    return urllib.request.build_opener(RefuseRedirects).open(request, timeout=timeout)
+    try:
+        return urllib.request.build_opener(RefuseRedirects).open(request, timeout=timeout)
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise
 
 
 def read_json_url(url: str) -> dict[str, Any]:
