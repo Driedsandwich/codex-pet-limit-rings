@@ -164,7 +164,10 @@ def load_weather_json(path: Path) -> WeatherState:
 def json_number(name: str, value: Any) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise ValueError(f"Weather JSON field {name} must be a number")
-    return value
+    try:
+        return float(value)
+    except OverflowError as exc:
+        raise ValueError(f"Weather JSON field {name} is out of range") from exc
 
 
 def manual_weather(
@@ -293,9 +296,22 @@ def geocode_place(place: str) -> tuple[float, float, str]:
     return finite_number("latitude", hit.get("latitude")), finite_number("longitude", hit.get("longitude")), label
 
 
+class RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """The two API addresses answer directly, so a redirect is reported as an HTTP error."""
+
+    def http_error_302(self, req, fp, code, msg, headers):
+        return None
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def open_url(request: urllib.request.Request, timeout: float):
+    return urllib.request.build_opener(RefuseRedirects).open(request, timeout=timeout)
+
+
 def read_json_url(url: str) -> dict[str, Any]:
     request = urllib.request.Request(url, headers={"User-Agent": "codex-pet-weather/0.1"})
-    with urllib.request.urlopen(request, timeout=20) as response:
+    with open_url(request, timeout=20) as response:
         body = response.read(MAX_RESPONSE_BYTES + 1)
     if len(body) > MAX_RESPONSE_BYTES:
         raise ValueError(f"Response is larger than {MAX_RESPONSE_BYTES} bytes")

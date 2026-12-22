@@ -3,13 +3,17 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
+import http.server
 import io
 import json
 import signal
 import struct
 import tempfile
+import threading
 import unicodedata
 import unittest
+import urllib.error
 import zlib
 from io import BytesIO
 from pathlib import Path
@@ -325,7 +329,7 @@ class HttpBodyLimitTests(unittest.TestCase):
     def test_oversized_response_is_rejected_without_reading_it_all(self) -> None:
         total = 64 * 1024 * 1024
         response = _Response(b" " * total)
-        with mock.patch("urllib.request.urlopen", return_value=response):
+        with mock.patch("codex_pet_weather.weather.open_url", return_value=response):
             with self.assertRaises(ValueError):
                 read_json_url("https://example.invalid/forecast")
         self.assertLess(response.position, total)
@@ -333,13 +337,13 @@ class HttpBodyLimitTests(unittest.TestCase):
     def test_oversized_response_with_valid_json_prefix_is_rejected(self) -> None:
         # The first megabyte alone is valid JSON, so only the size check can reject it.
         response = _Response(b"{}" + b" " * (2 * 1024 * 1024))
-        with mock.patch("urllib.request.urlopen", return_value=response):
+        with mock.patch("codex_pet_weather.weather.open_url", return_value=response):
             with self.assertRaises(ValueError):
                 read_json_url("https://example.invalid/forecast")
 
     def test_deeply_nested_response_raises_value_error(self) -> None:
         response = _Response(b"[" * 200_000)
-        with mock.patch("urllib.request.urlopen", return_value=response):
+        with mock.patch("codex_pet_weather.weather.open_url", return_value=response):
             with self.assertRaises(ValueError):
                 read_json_url("https://example.invalid/forecast")
 
@@ -353,7 +357,7 @@ class HttpBodyLimitTests(unittest.TestCase):
     def test_small_response_is_parsed(self) -> None:
         # Positive control.
         response = _Response(json.dumps({"current": {"temperature_2m": 3}}).encode())
-        with mock.patch("urllib.request.urlopen", return_value=response):
+        with mock.patch("codex_pet_weather.weather.open_url", return_value=response):
             self.assertEqual(read_json_url("https://example.invalid/forecast"), {"current": {"temperature_2m": 3}})
 
 
@@ -506,6 +510,80 @@ class SavedLabelAndResponseShapeTests(unittest.TestCase):
                 main(["render", "--lat", "1", "--lon", "2", "--output", "unused.png"])
         self.assertEqual(raised.exception.code, 1)
         self.assertIn("codex-pet-weather: error:", stderr.getvalue())
+
+
+class RedirectTests(unittest.TestCase):
+    """Weather requests stay on the address that was asked for."""
+
+    def serve(self, status: int) -> tuple[str, list[str]]:
+        seen: list[str] = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                seen.append(self.path)
+                body = b'{"ok": 1}'
+                if self.path == "/start" and status != 200:
+                    self.send_response(status)
+                    self.send_header("Location", "/moved")
+                    body = b""
+                else:
+                    self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: object) -> None:
+                pass
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return f"http://127.0.0.1:{server.server_port}/start", seen
+
+    def test_redirect_is_reported_and_not_followed(self) -> None:
+        for status in (301, 302, 303, 307, 308):
+            with self.subTest(status=status):
+                url, seen = self.serve(status)
+                with self.assertRaises(urllib.error.HTTPError):
+                    read_json_url(url)
+                self.assertEqual(seen, ["/start"])
+
+    def test_direct_answer_is_read(self) -> None:
+        url, seen = self.serve(200)
+        self.assertEqual(read_json_url(url), {"ok": 1})
+        self.assertEqual(seen, ["/start"])
+
+
+class AtlasFormatTests(unittest.TestCase):
+    def test_only_the_documented_formats_are_opened(self) -> None:
+        atlas = make_demo_atlas()
+        with tempfile.TemporaryDirectory() as folder:
+            for name, accepted in (("PNG", True), ("WEBP", True), ("TIFF", False), ("BMP", False)):
+                with self.subTest(format=name):
+                    path = Path(folder) / f"atlas.{name.lower()}"
+                    options = {"lossless": True} if name == "WEBP" else {}
+                    atlas.save(path, format=name, **options)
+                    if accepted:
+                        self.assertEqual(load_atlas(path).size, (ATLAS_WIDTH, ATLAS_HEIGHT))
+                    else:
+                        with self.assertRaises(AtlasError):
+                            load_atlas(path)
+
+
+class HugeIntegerTests(unittest.TestCase):
+    def test_integer_too_large_for_a_float_is_a_value_error(self) -> None:
+        saved = json.loads(json.dumps(dataclasses.asdict(manual_weather("rain"))))
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "weather.json"
+            path.write_text(json.dumps(saved))
+            self.assertEqual(load_weather_json(path).condition, "rain")  # Positive control.
+            for field in [*NUMERIC_FIELDS, "latitude", "longitude"]:
+                with self.subTest(field=field):
+                    path.write_text(json.dumps({**saved, field: 10**400}))
+                    with self.assertRaisesRegex(ValueError, field):
+                        load_weather_json(path)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ CELL_WIDTH = 192
 CELL_HEIGHT = 208
 ATLAS_WIDTH = COLS * CELL_WIDTH
 ATLAS_HEIGHT = ROWS * CELL_HEIGHT
+ATLAS_FORMATS = ("PNG", "WEBP")  # both report their size before any pixel is decoded
 
 
 ROW_SPECS = {
@@ -57,7 +58,7 @@ def validate_atlas(image: Image.Image) -> None:
 
 def load_atlas(path: Path) -> Image.Image:
     try:
-        with Image.open(path) as image:
+        with Image.open(path, formats=ATLAS_FORMATS) as image:
             validate_atlas(image)  # size first: do not decode pixels of a wrong-sized file
             return image.convert("RGBA")
     except AtlasError:
